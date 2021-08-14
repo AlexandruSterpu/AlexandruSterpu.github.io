@@ -1,0 +1,22 @@
+<HTML>
+<HEAD>
+<TITLE>Redirect</TITLE>
+<script>
+function gogogo() {
+  var sPageURL = window.location.search.substring(1);
+  var article = sPageURL.split('=')[1]
+  console.log(article)
+
+  if (article){
+    document.body.innerHTML = 'going to ' + article
+    location.replace("https://extranet.reynaers.com/Apps/Article/Article/Detail/"+article)
+  } else {
+    document.body.innerHTML = article
+  }
+}
+</script>
+</HEAD>
+<BODY onload="gogogo();">
+You should not be seeing this
+</BODY>
+</HTML>
