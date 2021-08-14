@@ -1,0 +1,19 @@
+<HTML>
+<HEAD>
+<TITLE>Redirect</TITLE>
+<script>
+function gogogo() {
+  var sPageURL = window.location.search.substring(1);
+  var article = sPageURL.split('=')[1]
+  
+  document.body.innerHTML = 'going to ' + article
+  location.replace("https://extranet.reynaers.com/Apps/Article/Article/Detail/"+article)
+}
+</script>
+</HEAD>
+<BODY onload="gogogo();">
+You should not be seeign this
+</BODY>
+</HTML>
+
+
