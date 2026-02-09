@@ -91,12 +91,12 @@
     },
     {
       "id": "Xref",
-      "code_hash": "fdd642836859bb5afebf3f82ab642231",
+      "code_hash": "ce434214c769aab78f225185d91d9dcf",
       "outputs": [
         {
           "type": "data",
           "data": {
-            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"cpt-demo\">CPT demo</h1>\n<ol>\n<li>drag and drop some GEF files in the box to the right</li>\n<li>view and filter CPTs below</li>\n<li>view the q_c plot of selected CPTs</li>\n</ol></span>"
+            "text/markdown": "<span class=\"markdown prose dark:prose-invert contents\"><h1 id=\"cpt-demo\">CPT demo</h1>\n<ol>\n<li>drag and drop some GEF files in the box to the right</li>\n<li>view and filter CPTs below. left click and drag to make a selection</li>\n<li>view the q_c plot of selected CPTs</li>\n</ol></span>"
           }
         }
       ],

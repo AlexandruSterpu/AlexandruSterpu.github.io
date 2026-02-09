@@ -138,7 +138,7 @@ def _(mo):
     #CPT demo
 
     1. drag and drop some GEF files in the box to the right
-    2. view and filter CPTs below
+    2. view and filter CPTs below. left click and drag to make a selection
     3. view the q_c plot of selected CPTs
     """)
     return
