@@ -5,18 +5,18 @@ app = marimo.App(width="columns", layout_file="layouts/cpt_viewer.grid.json")
 
 
 @app.cell(column=0)
-async def _():
-    import micropip
-    await micropip.install("plotly")
+def _():
+    # import micropip
+    # await micropip.install("plotly")
     import marimo as mo
     import pandas as pd
     import altair as alt
-    import plotly.graph_objects as go
+    # import plotly.graph_objects as go
     import matplotlib.pyplot as plt
     import numpy as np
 
 
-    return alt, go, mo, pd
+    return alt, mo, pd
 
 
 @app.cell
@@ -77,7 +77,7 @@ def _(file_area, pd):
     CPT_df['x'] = [_c.get_location()[0] for _c in CPT_list]
     CPT_df['y'] = [_c.get_location()[1] for _c in CPT_list]
     # CPT_df['CPT_object'] = [_c for _c in CPT_list]
-    return CPT_df, CPT_list
+    return (CPT_df,)
 
 
 @app.cell(column=1)
@@ -97,59 +97,50 @@ def _(CPT_df, chart):
     selected_CPTs = chart.value if not chart.value.empty else CPT_df
 
     selected_CPTs
-    return (selected_CPTs,)
+    return
 
 
 @app.cell(column=2)
-def _(CPT_list, go, mo, selected_CPTs):
-    qc_fig = go.Figure()
+def _():
+    # qc_fig = go.Figure()
 
-    for name in selected_CPTs['name']:
-        CPT_obj = [c for c in CPT_list if c.name == name][0]
-        print(CPT_obj.name)
+    # for name in selected_CPTs['name']:
+    #     CPT_obj = [c for c in CPT_list if c.name == name][0]
+    #     print(CPT_obj.name)
 
-        qc_fig.add_trace(
-            go.Scatter(
-                x=CPT_obj.df['Puntweerstand MPa'],
-                y=-CPT_obj.df['penetration length m'],
-                mode="lines",
-                name=CPT_obj.name
-            )
-        )
+    #     qc_fig.add_trace(
+    #         go.Scatter(
+    #             x=CPT_obj.df['Puntweerstand MPa'],
+    #             y=-CPT_obj.df['penetration length m'],
+    #             mode="lines",
+    #             name=CPT_obj.name
+    #         )
+    #     )
 
-    qc_fig.update_layout(
-        height=1000,
-        width=600,
-        plot_bgcolor='white',
-        paper_bgcolor='white',
-        title='qc [MPa]'
-    )
+    # qc_fig.update_layout(
+    #     height=1000,
+    #     width=600,
+    #     plot_bgcolor='white',
+    #     paper_bgcolor='white',
+    #     title='qc [MPa]'
+    # )
 
-    qc_fig.update_yaxes(showgrid=True, gridcolor='lightgray', zerolinecolor='lightgray', zerolinewidth=0.5)
-    qc_fig.update_xaxes(showgrid=True, gridcolor='lightgray', zerolinecolor='black', zerolinewidth=3)
+    # qc_fig.update_yaxes(showgrid=True, gridcolor='lightgray', zerolinecolor='lightgray', zerolinewidth=0.5)
+    # qc_fig.update_xaxes(showgrid=True, gridcolor='lightgray', zerolinecolor='black', zerolinewidth=3)
 
-    mo.ui.plotly(qc_fig)
+    # mo.ui.plotly(qc_fig)
     return
 
 
 @app.cell(column=3, hide_code=True)
 def _(mo):
     mo.md(r"""
-    #CPT demo
+    #CPT dem
 
     1. drag and drop some GEF files in the box to the right
     2. view and filter CPTs below. left click and drag to make a selection
     3. view the q_c plot of selected CPTs
     """)
-    return
-
-
-@app.cell(hide_code=True)
-def _(CPT_list):
-    print('Uploaded the following CPTs')
-
-    for _c in CPT_list:
-        print(_c.name)
     return
 
 
