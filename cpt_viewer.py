@@ -1,15 +1,20 @@
 import marimo
 
-__generated_with = "0.19.8"
+__generated_with = "0.19.9"
 app = marimo.App(width="columns", layout_file="layouts/cpt_viewer.grid.json")
 
 
 @app.cell(column=0)
-def _():
+async def _():
+    import micropip
+    await micropip.install("plotly")
     import marimo as mo
     import pandas as pd
     import altair as alt
     import plotly.graph_objects as go
+    import matplotlib.pyplot as plt
+    import numpy as np
+
 
     return alt, go, mo, pd
 
@@ -62,12 +67,12 @@ def _(file_area, pd):
         _c = CPT(_f.name, _f.contents)
         CPT_list.append(_c)
 
-    
+
     CPT_df = pd.DataFrame(columns=['name', 'x', 'y']) #, 'CPT_object'])
     # for _c in CPT_list:
     #     CPT_df['name'] = _c.name
     #     CPT_df['x'], CPT_df['y'] = _c.get_location()
-    
+
     CPT_df['name'] = [_c.name for _c in CPT_list]
     CPT_df['x'] = [_c.get_location()[0] for _c in CPT_list]
     CPT_df['y'] = [_c.get_location()[1] for _c in CPT_list]
@@ -96,7 +101,7 @@ def _(CPT_df, chart):
 
 
 @app.cell(column=2)
-def _(CPT_list, go, selected_CPTs):
+def _(CPT_list, go, mo, selected_CPTs):
     qc_fig = go.Figure()
 
     for name in selected_CPTs['name']:
@@ -123,7 +128,7 @@ def _(CPT_list, go, selected_CPTs):
     qc_fig.update_yaxes(showgrid=True, gridcolor='lightgray', zerolinecolor='lightgray', zerolinewidth=0.5)
     qc_fig.update_xaxes(showgrid=True, gridcolor='lightgray', zerolinecolor='black', zerolinewidth=3)
 
-    qc_fig  
+    mo.ui.plotly(qc_fig)
     return
 
 

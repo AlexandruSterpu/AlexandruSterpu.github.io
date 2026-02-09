@@ -1,0 +1,60 @@
+{
+  "type": "grid",
+  "data": {
+    "columns": 24,
+    "rowHeight": 20,
+    "maxWidth": 1400,
+    "bordered": false,
+    "cells": [
+      {
+        "position": null
+      },
+      {
+        "position": [
+          8,
+          0,
+          6,
+          12
+        ]
+      },
+      {
+        "position": null
+      },
+      {
+        "position": [
+          0,
+          14,
+          13,
+          30
+        ]
+      },
+      {
+        "position": [
+          0,
+          46,
+          13,
+          18
+        ]
+      },
+      {
+        "position": [
+          13,
+          12,
+          11,
+          52
+        ]
+      },
+      {
+        "position": [
+          0,
+          0,
+          8,
+          10
+        ]
+      },
+      {
+        "position": null
+      }
+    ]
+  }
+}
