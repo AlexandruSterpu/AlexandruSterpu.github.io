@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CPT Layer Splitter</title>
+<meta name="claude:search" content="A viewer for GEF cone penetration test files. Plot cone resistance, sleeve friction and friction ratio against depth, split the profile into soil layers by clicking and dragging, and copy the layer table as CSV.">
+<style>
+:root{--bg:#f7f6f2;--card:#fff;--ink:#202124;--mut:#6b6b6b;--line:#dcd9d0;--acc:#b3421f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17181a;--card:#212225;--ink:#eee;--mut:#a0a0a0;--line:#3a3b3f;--acc:#ff8a63;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#17181a;--card:#212225;--ink:#eee;--mut:#a0a0a0;--line:#3a3b3f;--acc:#ff8a63;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;padding:12px;background:var(--bg);color:var(--ink);font:14px system-ui,sans-serif}
+h1{font-size:18px;margin:0 0 8px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+button,select,input,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+svg{display:block;width:100%;background:var(--card);border:1px solid var(--line);border-radius:8px;touch-action:none;cursor:crosshair}
+svg text{fill:var(--mut);font-size:11px}
+.wrap{overflow-x:auto;margin-top:8px}
+table{border-collapse:collapse;width:100%}
+td,th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;white-space:nowrap}
+textarea{width:100%;box-sizing:border-box;height:120px;font:12px monospace}
+.mut{color:var(--mut)}
+</style></head><body>
+<h1>CPT Layer Splitter</h1>
+<div class="bar">
+<input type="file" id="file" accept=".gef,.GEF" multiple>
+<select id="pick" aria-label="CPT"></select>
+<button id="copy">Copy CSV (all CPTs)</button>
+<label><input type="checkbox" id="hidefs" checked> Hide fs</label>
+<button id="fit">Best fit boundaries</button>
+<label>Min. layer <input type="number" id="tmin" value="1" min="0" step="0.1" style="width:5em"> m</label>
+<button id="undo">Undo fit</button>
+</div>
+<div class="mut" id="msg">Click the plot to add a boundary. Drag a red line to move it. Use × in the table to merge a layer with the one above.</div>
+<svg id="plot"></svg>
+<div class="wrap"><table id="tab"></table></div>
+<textarea id="out" hidden readonly></textarea>
+<script>
+const SOILS={"Unclassified":"#bbbbbb","Fill":"#8d6e63","Peat":"#5d4037","Clay":"#4e9a58","Silt / loam":"#a5b85c","Sandy loam":"#cdbb5a","Sand":"#f2c94c","Gravel":"#e08a3c"};
+const $=id=>document.getElementById(id);
+let cpts=[],cur=0,drag=null,geo={};
+
+function parseGEF(text,fname){
+  const lines=text.split(/\r?\n/),h={},cols={},voids={};
+  let i=0;
+  for(;i<lines.length;i++){
+    const m=lines[i].match(/^#(\w+)\s*=?\s*(.*)$/);
+    if(!m)continue;
+    const k=m[1].toUpperCase(),v=m[2].trim(),p=v.split(",").map(s=>s.trim());
+    if(k==="EOH")break;
+    if(k==="COLUMNINFO")cols[+p[p.length-1]]=+p[0]-1;
+    else if(k==="COLUMNVOID")voids[+p[0]-1]=+p[1];
+    else h[k]=v;
+  }
+  if(cols[1]===undefined||cols[2]===undefined)throw Error("no penetration length and qc columns found");
+  const sep=h.COLUMNSEPARATOR,rec=h.RECORDSEPARATOR;
+  let body=lines.slice(i+1).join("\n");
+  const rows=rec?body.split(rec):body.split("\n");
+  const data=[];
+  for(const row of rows){
+    const t=row.trim();if(!t)continue;
+    const a=(sep?t.split(sep):t.split(/[\s;]+/)).map(Number);
+    const get=q=>{const c=cols[q];if(c===undefined)return null;const x=a[c];return Number.isFinite(x)&&x!==voids[c]?x:null};
+    const z=get(11)??get(1),qc=get(2),fs=get(3);
+    if(z===null||qc===null)continue;
+    data.push({z:Math.abs(z),qc,fs,rf:get(4)??(fs!==null&&qc>0?100*fs/qc:null)});
+  }
+  if(!data.length)throw Error("no data rows");
+  data.sort((a,b)=>a.z-b.z);
+  const zid=h.ZID?parseFloat(h.ZID.split(",")[1]):NaN;
+  return make((h.TESTID||fname).trim(),Number.isFinite(zid)?zid:null,data);
+}
+function make(name,zid,data){
+  const c={name,zid,data,b:[],soil:["Unclassified"]};
+  try{const s=JSON.parse(localStorage.getItem(key(c)));if(s&&s.soil.length===s.b.length+1){c.b=s.b;c.soil=s.soil}}catch(e){}
+  return c;
+}
+function key(c){return "cpt:"+c.name+":"+c.data.length}
+function save(){const c=cpts[cur];try{localStorage.setItem(key(c),JSON.stringify({b:c.b,soil:c.soil}))}catch(e){}}
+
+function demo(){
+  const spec=[[1.2,4,.08],[3.5,.8,.04],[6,12,.08],[9,1.8,.07],[15,18,.14]],data=[];
+  let z=0;
+  for(const[end,q,f]of spec)for(;z<end;z+=.04){
+    const n=1+.2*Math.sin(z*7)+.15*Math.sin(z*23);
+    data.push({z,qc:q*n,fs:f*n,rf:100*f/q*(1+.1*Math.sin(z*11))});
+  }
+  return make("DEMO (synthetic data)",8.5,data);
+}
+
+function draw(){
+  const c=cpts[cur],s=$("plot"),W=s.clientWidth||700,H=Math.max(420,Math.round(innerHeight*.7));
+  const top=34,bot=H-10,left=44,zmax=Math.ceil(c.data[c.data.length-1].z);
+  const y=z=>top+(bot-top)*z/zmax;
+  geo={top,bot,zmax,y};
+  s.setAttribute("viewBox",`0 0 ${W} ${H}`);s.style.height=H+"px";
+  const nice=v=>{const p=10**Math.floor(Math.log10(v||1));return Math.ceil(v/p)*p};
+  const max=k=>nice(Math.max(...c.data.map(d=>d[k]??0)));
+  const hide=$("hidefs").checked,qw=hide?.70:.48;
+  const panels=[["qc (MPa)","qc",max("qc"),qw,"#2979c9"],["fs (MPa)","fs",max("fs"),.22,"#3a9d5d"],["Rf (%)","rf",10,.2,"#9b59b6"]].filter(p=>!(hide&&p[1]==="fs"));
+  const usable=W-left-6,soilW=usable*.1;
+  let out="",x=left;
+  c.soil.forEach((n,i)=>{
+    const a=i?c.b[i-1]:0,b=c.b[i]??zmax;
+    out+=`<rect x="${left}" y="${y(a)}" width="${usable}" height="${y(b)-y(a)}" fill="${SOILS[n]}" opacity="${i%2?.35:.1}"/><rect x="${left+usable-soilW}" y="${y(a)}" width="${soilW}" height="${y(b)-y(a)}" fill="${SOILS[n]}"/>`;
+  });
+  const step=zmax>20?2:1;
+  for(let z=0;z<=zmax;z+=step)out+=`<line x1="${left}" x2="${W-6}" y1="${y(z)}" y2="${y(z)}" stroke="var(--line)"/><text x="4" y="${y(z)+4}">${z} m</text>`;
+  for(const[label,k,m,f,col]of panels){
+    const w=usable*f;
+    let d="",pen=false;
+    for(const p of c.data){
+      if(p[k]===null){pen=false;continue}
+      d+=(pen?"L":"M")+(x+w*Math.min(Math.max(p[k],0),m)/m).toFixed(1)+" "+y(p.z).toFixed(1);pen=true;
+    }
+    out+=`<line x1="${x}" x2="${x}" y1="${top}" y2="${bot}" stroke="var(--line)"/><text x="${x+3}" y="14">${label}</text><text x="${x+3}" y="28">0 – ${+m.toFixed(3)}</text><path d="${d}" fill="none" stroke="${col}" stroke-width="1.3"/>`;
+    x+=w;
+  }
+  for(const b of c.b)out+=`<line x1="${left}" x2="${W-6}" y1="${y(b)}" y2="${y(b)}" stroke="var(--acc)" stroke-width="2"/><text x="${left+4}" y="${y(b)-3}">${b.toFixed(2)} m</text>`;
+  c.soil.forEach((n,i)=>{const a=i?c.b[i-1]:0,b=c.b[i]??zmax;out+=`<text x="${W-12}" y="${(y(a)+y(b))/2+4}" text-anchor="end" style="fill:#000;font-weight:700">${i+1}</text>`});
+  {const m=max("qc"),w=usable*qw;for(const l of stats(c))if(l.gm!==null){const lx=left+w*Math.min(l.gm,m)/m;out+=`<line x1="${lx}" x2="${lx}" y1="${y(l.a)}" y2="${y(l.b)}" stroke="var(--ink)" stroke-width="2" stroke-dasharray="5 3"/>`}}
+  {const x0=left+usable*(qw+(hide?0:.22)),w=usable*.2;for(const l of stats(c))if(l.rf!==null){const lx=x0+w*Math.min(Math.max(l.rf,0),10)/10;out+=`<line x1="${lx}" x2="${lx}" y1="${y(l.a)}" y2="${y(l.b)}" stroke="var(--ink)" stroke-width="2" stroke-dasharray="5 3"/>`}}
+  c.b.forEach((b,i)=>{const bx=left+usable-soilW-12;out+=`<g style="cursor:pointer"><title>Remove line</title><circle data-del="${i+1}" cx="${bx}" cy="${y(b)}" r="9" fill="var(--card)" stroke="var(--acc)" stroke-width="2"/><path d="M${bx-3.5} ${y(b)-3.5}l7 7m0-7l-7 7" stroke="var(--acc)" stroke-width="2" pointer-events="none"/></g>`});
+  s.innerHTML=out;
+}
+
+function stats(c){
+  return c.soil.map((soil,i)=>{
+    const a=i?c.b[i-1]:0,b=c.b[i]??c.data[c.data.length-1].z;
+    const pts=c.data.filter(d=>d.z>=a&&d.z<=b);
+    const avg=k=>{const v=pts.map(d=>d[k]).filter(v=>v!==null);return v.length?v.reduce((s,x)=>s+x,0)/v.length:null};
+    const ln=pts.filter(d=>d.qc>0).map(d=>Math.log(d.qc)),mu=ln.reduce((s,v)=>s+v,0)/ln.length,sse=ln.reduce((s,v)=>s+(v-mu)**2,0);
+    return{soil,a,b,qc:avg("qc"),fs:avg("fs"),rf:avg("rf"),ln,sse,gm:ln.length?Math.exp(mu):null,err:ln.length?Math.sqrt(sse/ln.length):null};
+  });
+}
+const f=(v,n=2)=>v===null?"":v.toFixed(n);
+const lvl=(c,z)=>c.zid===null?"":(c.zid-z).toFixed(2);
+
+function table(){
+  const c=cpts[cur];
+  const L=stats(c),all=L.flatMap(l=>l.ln),mean=all.reduce((s,v)=>s+v,0)/all.length,tot=all.reduce((s,v)=>s+(v-mean)**2,0),score=tot?1-L.reduce((s,l)=>s+l.sse,0)/tot:null;
+  $("tab").innerHTML=`<caption style="text-align:left;padding:4px 6px">Profile fit on ln qc: <b>${f(score)}</b> (1 = perfect). Dashed lines = layer geometric mean qc and mean Rf.</caption>`+"<tr><th>Soil</th><th>Top–bottom (m)</th><th>Top–bottom level</th><th>Mean qc</th><th>Mean fs</th><th>Mean Rf</th><th>Error (RMS ln qc)</th><th></th></tr>"+
+  stats(c).map((l,i)=>`<tr><td><select data-i="${i}">${Object.keys(SOILS).map(s=>`<option${s===l.soil?" selected":""}>${s}</option>`).join("")}</select></td><td>${f(l.a)} – ${f(l.b)}</td><td>${c.zid===null?"–":lvl(c,l.a)+" / "+lvl(c,l.b)}</td><td>${f(l.qc)}</td><td>${f(l.fs,3)}</td><td>${f(l.rf,1)}</td><td>${f(l.err)}</td><td>${i?`<button data-del="${i}" title="Merge with layer above">×</button>`:""}</td></tr>`).join("");
+}
+function render(){draw();table();$("out").hidden=true}
+function list(){$("pick").replaceChildren(...cpts.map((c,i)=>new Option(c.name,i,false,i===cur)))}
+
+function merge(i){cpts[cur].b.splice(i-1,1);cpts[cur].soil.splice(i,1);save();render()}
+function depthAt(e){
+  const r=$("plot").getBoundingClientRect(),py=e.clientY-r.top;
+  return Math.round((py-geo.top)/(geo.bot-geo.top)*geo.zmax*50)/50;
+}
+$("plot").onpointerdown=e=>{
+  if(e.target.dataset.del){merge(+e.target.dataset.del);return}
+  const c=cpts[cur],z=depthAt(e),end=c.data[c.data.length-1].z;
+  if(z<=0||z>=end)return;
+  const tol=8*geo.zmax/(geo.bot-geo.top);
+  let i=c.b.findIndex(b=>Math.abs(b-z)<tol);
+  if(i<0){
+    i=c.b.filter(b=>b<z).length;
+    c.b.splice(i,0,z);c.soil.splice(i+1,0,c.soil[i]);
+  }
+  drag=i;$("plot").setPointerCapture(e.pointerId);render();
+};
+$("plot").onpointermove=e=>{
+  if(drag===null)return;
+  const c=cpts[cur],lo=(c.b[drag-1]??0)+.02,hi=(c.b[drag+1]??c.data[c.data.length-1].z)-.02;
+  c.b[drag]=Math.min(hi,Math.max(lo,depthAt(e)));render();
+};
+$("plot").onpointerup=$("plot").onpointercancel=()=>{if(drag!==null){drag=null;save()}};
+$("tab").onchange=e=>{cpts[cur].soil[+e.target.dataset.i]=e.target.value;save();render()};
+$("tab").onclick=e=>{
+  const i=+e.target.dataset.del;if(i)merge(i);
+};
+function bestFit(c,tmin){
+  const d=c.data,n=d.length,K=c.soil.length,end=d[n-1].z,N=[0],S=[0],Q=[0];
+  for(const p of d){const ok=p.qc>0,v=ok?Math.log(p.qc):0;N.push(N.at(-1)+(ok?1:0));S.push(S.at(-1)+v);Q.push(Q.at(-1)+v*v)}
+  const pos=d.map((p,i)=>i?(d[i-1].z+p.z)/2:0);pos.push(end);
+  const cost=(i,j)=>{const m=N[j]-N[i],s=S[j]-S[i];return m?Q[j]-Q[i]-s*s/m:0};
+  let prev=pos.map((p,j)=>j&&p>=tmin?cost(0,j):Infinity);
+  const back=[];
+  for(let k=1;k<K;k++){
+    const next=Array(n+1).fill(Infinity),from=new Int32Array(n+1);
+    for(let j=k+1;j<=n;j++)for(let i=k;i<j&&pos[j]-pos[i]>=tmin;i++){
+      const v=prev[i]+cost(i,j);if(v<next[j]){next[j]=v;from[j]=i}
+    }
+    prev=next;back.push(from);
+  }
+  if(!Number.isFinite(prev[n]))return null;
+  const b=[];let j=n;
+  for(let k=K-2;k>=0;k--){j=back[k][j];b.unshift(+pos[j].toFixed(3))}
+  return b;
+}
+$("fit").onclick=()=>{
+  const c=cpts[cur];
+  if(!c.b.length){$("msg").textContent="Add at least one boundary first.";return}
+  $("msg").textContent="Fitting…";
+  setTimeout(()=>{
+    const b=bestFit(c,Math.max(0,+$("tmin").value||0));
+    if(!b){$("msg").textContent="These layers don’t fit with that minimum thickness.";return}
+    c.old=c.b.slice();c.b=b;save();render();
+    $("msg").textContent="Boundaries moved to the best fit for "+c.soil.length+" layers.";
+  },30);
+};
+$("undo").onclick=()=>{
+  const c=cpts[cur];
+  if(c.old&&c.old.length===c.b.length){c.b=c.old;c.old=null;save();render();$("msg").textContent="Fit undone."}
+};
+$("hidefs").onchange=render;
+$("pick").onchange=e=>{cur=+e.target.value;render()};
+$("file").onchange=async e=>{
+  const errors=[];let added=0;
+  for(const file of e.target.files){
+    try{
+      const c=parseGEF(new TextDecoder("latin1").decode(await file.arrayBuffer()),file.name);
+      if(cpts[0]?.name.startsWith("DEMO"))cpts=[];
+      cpts.push(c);added++;
+    }catch(err){errors.push(file.name+": "+err.message)}
+  }
+  if(added){cur=cpts.length-1;list();render()}
+  $("msg").textContent=errors.length?"Could not read "+errors.join("; "):added+" file(s) loaded.";
+};
+$("copy").onclick=async()=>{
+  const q=s=>`"${String(s).replace(/"/g,'""')}"`;
+  const csv=["cpt,layer,soil,top_m,bottom_m,top_level,bottom_level,mean_qc_MPa,mean_fs_MPa,mean_Rf_pct,geomean_qc_MPa,rms_ln_qc",
+    ...cpts.flatMap(c=>stats(c).map((l,i)=>[q(c.name),i+1,q(l.soil),f(l.a),f(l.b),lvl(c,l.a),lvl(c,l.b),f(l.qc),f(l.fs,3),f(l.rf,1),f(l.gm),f(l.err)].join(",")))].join("\n");
+  const o=$("out");o.value=csv;o.hidden=false;
+  try{await navigator.clipboard.writeText(csv);$("msg").textContent="CSV copied."}
+  catch(e){o.select();$("msg").textContent="Select the text below and copy it."}
+};
+addEventListener("resize",render);
+cpts=[demo()];list();render();
+</script></body></html>
